@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Синя зона Варна — Карта на паркоместата</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0f1923; --surface: #1a2736; --surface2: #233446;
+    --accent: #00b4d8; --accent2: #0077b6; --accent-glow: rgba(0,180,216,0.25);
+    --text: #e8edf2; --text-dim: #8899aa;
+    --danger: #e63946; --success: #2ec4b6;
+  }
+  body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--text); height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+  header { background:var(--surface); border-bottom:1px solid var(--surface2); padding:12px 20px; display:flex; align-items:center; justify-content:space-between; z-index:1000; flex-shrink:0; }
+  .logo { display:flex; align-items:center; gap:10px; }
+  .logo-icon { width:32px;height:32px; background:linear-gradient(135deg,var(--accent),var(--accent2)); border-radius:8px; display:flex;align-items:center;justify-content:center; font-size:16px;font-weight:700;color:#fff; }
+  .logo h1 { font-size:18px;font-weight:600;letter-spacing:-0.3px; }
+  .logo h1 span { color:var(--accent); }
+  .stat-value { font-family:'JetBrains Mono',monospace; font-size:20px;font-weight:500;color:var(--accent); }
+  .stat-label { font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.5px;text-align:center; }
+  .main-content { display:flex; flex:1; overflow:hidden; position:relative; }
+  #map { flex:1; height:100%; z-index:1; }
+  .sidebar { width:340px; background:var(--surface); border-left:1px solid var(--surface2); display:flex;flex-direction:column; z-index:500;flex-shrink:0; }
+  .sidebar-header { padding:16px; border-bottom:1px solid var(--surface2); display:flex;justify-content:space-between;align-items:center; }
+  .sidebar-header h2 { font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-dim); }
+  .sidebar-content { flex:1; overflow-y:auto; padding:12px; }
+  .spot-item { background:var(--surface2); border-radius:8px; padding:10px 12px; margin-bottom:8px; display:flex;justify-content:space-between;align-items:center; cursor:pointer; transition:all 0.2s; border:1px solid transparent; }
+  .spot-item:hover { border-color:var(--accent); box-shadow:0 0 12px var(--accent-glow); }
+  .spot-info { display:flex;flex-direction:column;gap:2px; }
+  .spot-id { font-family:'JetBrains Mono',monospace; font-size:13px;font-weight:500;color:var(--accent); }
+  .spot-coords { font-family:'JetBrains Mono',monospace; font-size:11px;color:var(--text-dim); }
+  .spot-delete { width:28px;height:28px; border:none;background:transparent; color:var(--text-dim);cursor:pointer; border-radius:6px;font-size:16px; display:flex;align-items:center;justify-content:center; transition:all 0.2s; }
+  .spot-delete:hover { background:var(--danger);color:#fff; }
+  .toolbar { padding:12px; border-top:1px solid var(--surface2); display:flex;flex-direction:column;gap:8px; }
+  .btn { padding:10px 16px; border:none;border-radius:8px; font-family:'Outfit',sans-serif; font-size:13px;font-weight:600; cursor:pointer;transition:all 0.2s; display:flex;align-items:center;justify-content:center;gap:8px; text-transform:uppercase;letter-spacing:0.5px; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff; }
+  .btn-primary:hover { filter:brightness(1.15);transform:translateY(-1px); }
+  .btn-secondary { background:var(--surface2);color:var(--text);border:1px solid rgba(255,255,255,0.08); }
+  .btn-secondary:hover { background:#2d4259; }
+  .btn-danger { background:transparent;color:var(--danger);border:1px solid var(--danger); }
+  .btn-danger:hover { background:var(--danger);color:#fff; }
+  .btn-row { display:flex;gap:8px; }
+  .btn-row .btn { flex:1; }
+  .mode-indicator { position:fixed; top:70px;left:50%;transform:translateX(-50%); background:var(--accent);color:#fff; padding:10px 24px;border-radius:30px; font-size:14px;font-weight:600; z-index:2000; box-shadow:0 4px 24px var(--accent-glow); display:none; animation:pulse-glow 2s infinite; }
+  @keyframes pulse-glow { 0%,100%{box-shadow:0 4px 24px var(--accent-glow);} 50%{box-shadow:0 4px 36px rgba(0,180,216,0.5);} }
+  .mode-indicator.active { display:flex;align-items:center;gap:8px; }
+  .map-buttons { position:fixed; bottom:24px;left:24px; display:flex;flex-direction:column;gap:10px; z-index:600; }
+  .map-fab { width:48px;height:48px; background:var(--surface); border:1px solid var(--surface2); border-radius:50%; color:var(--text);cursor:pointer; display:flex;align-items:center;justify-content:center; transition:all 0.2s; font-size:20px; box-shadow:0 2px 12px rgba(0,0,0,0.3); }
+  .map-fab:hover { background:var(--accent);color:#fff; }
+  .map-fab.gps-mark { background:var(--success);color:#fff; width:56px;height:56px;font-size:24px; border:2px solid rgba(255,255,255,0.3); }
+  .map-fab.gps-mark:hover { filter:brightness(1.15);transform:scale(1.08); }
+  .toast { position:fixed; bottom:100px;left:50%; transform:translateX(-50%) translateY(20px); background:var(--success);color:#fff; padding:10px 20px;border-radius:24px; font-size:13px;font-weight:600; z-index:3000; opacity:0;transition:all 0.3s; pointer-events:none;white-space:nowrap; }
+  .toast.show { opacity:1;transform:translateX(-50%) translateY(0); }
+  .my-location-dot { width:16px;height:16px; background:#4285f4; border:3px solid #fff; border-radius:50%; box-shadow:0 0 0 2px rgba(66,133,244,0.3),0 2px 8px rgba(0,0,0,0.3); }
+  .parking-dot { width:14px;height:14px; background:#0077b6; border:2px solid #fff; border-radius:50%; box-shadow:0 2px 8px rgba(0,0,0,0.3),0 0 0 1px rgba(0,0,0,0.1); transition:transform 0.2s; }
+  .parking-dot:hover { transform:scale(1.4); }
+  .leaflet-container { background:#e8e0d8 !important; }
+  .empty-state { text-align:center;padding:40px 20px;color:var(--text-dim); }
+  .empty-state svg { width:64px;height:64px;margin-bottom:16px;opacity:0.3; }
+  .empty-state p { font-size:13px;line-height:1.6; }
+  .import-overlay { position:fixed;inset:0; background:rgba(15,25,35,0.9); z-index:3000; display:none;align-items:center;justify-content:center; }
+  .import-overlay.active { display:flex; }
+  .import-modal { background:var(--surface);border:1px solid var(--surface2);border-radius:16px;padding:24px; width:500px;max-width:90vw;max-height:80vh; }
+  .import-modal h3 { font-size:16px;margin-bottom:12px; }
+  .import-modal textarea { width:100%;height:200px; background:var(--bg);border:1px solid var(--surface2);border-radius:8px; color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px; padding:12px;resize:vertical;margin-bottom:12px; }
+  .import-modal textarea:focus { outline:none;border-color:var(--accent); }
+  @media(max-width:768px) {
+    .sidebar { position:absolute;right:0;top:0;bottom:0;width:280px;transform:translateX(100%);transition:transform 0.3s ease; }
+    .sidebar.open { transform:translateX(0); }
+    .toggle-mob { display:flex !important; }
+    .header-stats { display:none; }
+  }
+  .toggle-mob { display:none; position:fixed;top:70px;right:12px; width:40px;height:40px; background:var(--surface);border:1px solid var(--surface2);border-radius:10px; color:var(--text);cursor:pointer;z-index:600; align-items:center;justify-content:center;font-size:20px; box-shadow:0 2px 12px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">P</div>
+    <h1><span>Синя зона</span> Варна</h1>
+  </div>
+  <div class="header-stats">
+    <div class="stat">
+      <div class="stat-value" id="totalCount">0</div>
+      <div class="stat-label">Паркоместа</div>
+    </div>
+  </div>
+</header>
+<div class="main-content">
+  <div id="map"></div>
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2>Паркоместа</h2>
+      <button class="btn btn-primary" style="padding:6px 14px;font-size:12px;" onclick="toggleAddMode()" id="addModeBtn">🖱 Ръчно</button>
+    </div>
+    <div class="sidebar-content" id="spotList"></div>
+    <div class="toolbar">
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="exportGeoJSON()">📥 GeoJSON</button>
+        <button class="btn btn-secondary" onclick="exportCSV()">📥 CSV</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="exportKML()">📥 KML</button>
+        <button class="btn btn-secondary" onclick="showImport()">📤 Импорт</button>
+      </div>
+      <button class="btn btn-danger" onclick="clearAll()">Изчисти всички</button>
+    </div>
+  </div>
+</div>
+<div class="mode-indicator" id="modeIndicator">
+  <span>📍</span> Кликни на картата за ново паркомясто
+</div>
+<div class="map-buttons">
+  <button class="map-fab gps-mark" onclick="markMyLocation()" title="Маркирай тук където съм">＋</button>
+  <button class="map-fab" onclick="undoLast()" title="Върни последното" id="undoBtn" style="display:none;">↩</button>
+  <button class="map-fab" onclick="goToMyLocation()" title="Центрирай към мен">◎</button>
+</div>
+<button class="toggle-mob" onclick="toggleSidebar()">☰</button>
+<div class="toast" id="toast"></div>
+<div class="import-overlay" id="importOverlay">
+  <div class="import-modal">
+    <h3>Импорт на данни</h3>
+    <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px;">Постави CSV (lat,lng) или GeoJSON:</p>
+    <textarea id="importData" placeholder='43.2141,27.9147&#10;43.2135,27.9152&#10;&#10;или GeoJSON формат...'></textarea>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="hideImport()">Отказ</button>
+      <button class="btn btn-primary" onclick="doImport()">Импорт</button>
+    </div>
+  </div>
+</div>
+<script>
+let spots=[], addMode=false, markers={}, nextId=1, history=[], myLocMarker=null, watchId=null, currentPos=null;
+
+async function loadData(){
+  try{const r=await window.storage.get('parking-spots');if(r&&r.value){const d=JSON.parse(r.value);spots=d.spots||[];nextId=d.nextId||1;spots.forEach(s=>addMarker(s));updateUI();}}catch(e){}
+}
+async function saveData(){
+  try{await window.storage.set('parking-spots',JSON.stringify({spots,nextId}));}catch(e){}
+}
+
+const map=L.map('map',{zoomControl:false}).setView([43.2141,27.9147],15);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(map);
+
+// GPS tracking
+function startGPS(){
+  if(!navigator.geolocation)return;
+  watchId=navigator.geolocation.watchPosition(p=>{
+    currentPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
+    updateMyLoc();
+  },e=>{},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+}
+function updateMyLoc(){
+  if(!currentPos)return;
+  const icon=L.divIcon({className:'custom-marker',html:'<div class="my-location-dot"></div>',iconSize:[16,16],iconAnchor:[8,8]});
+  if(myLocMarker)myLocMarker.setLatLng([currentPos.lat,currentPos.lng]);
+  else myLocMarker=L.marker([currentPos.lat,currentPos.lng],{icon,zIndexOffset:1000,interactive:false}).addTo(map);
+}
+
+// METHOD 1: Mark GPS location
+function markMyLocation(){
+  if(!currentPos){
+    if(!navigator.geolocation){showToast('❌ Няма GPS','var(--danger)');return;}
+    showToast('📡 Търся GPS...','var(--accent)');
+    navigator.geolocation.getCurrentPosition(p=>{
+      currentPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
+      updateMyLoc();doMarkGPS();
+    },e=>showToast('❌ Няма локация','var(--danger)'),{enableHighAccuracy:true,timeout:10000});
+    return;
+  }
+  doMarkGPS();
+}
+function doMarkGPS(){
+  const s={id:nextId++,lat:+currentPos.lat.toFixed(6),lng:+currentPos.lng.toFixed(6),time:new Date().toISOString(),method:'gps'};
+  spots.push(s);history.push(s.id);addMarker(s);updateUI();saveData();
+  map.setView([s.lat,s.lng],Math.max(map.getZoom(),17));
+  showToast(`✅ #${s.id} маркирано (±${Math.round(currentPos.acc)}м)`,'var(--success)');
+}
+
+// METHOD 2: Click on map
+map.on('click',function(e){
+  if(!addMode)return;
+  const s={id:nextId++,lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),time:new Date().toISOString(),method:'manual'};
+  spots.push(s);history.push(s.id);addMarker(s);updateUI();saveData();
+  showToast(`✅ #${s.id} добавено`,'var(--success)');
+});
+
+// Draggable markers
+function addMarker(spot){
+  const icon=L.divIcon({className:'custom-marker',html:'<div class="parking-dot"></div>',iconSize:[14,14],iconAnchor:[7,7]});
+  const m=L.marker([spot.lat,spot.lng],{icon,draggable:true}).addTo(map)
+    .bindPopup(()=>`<div style="font-family:Outfit,sans-serif;font-size:13px;">
+      <strong style="color:#00b4d8;">#${spot.id}</strong>
+      <span style="font-size:10px;color:#888;margin-left:4px;">${spot.method==='gps'?'📡 GPS':'🖱 Ръчно'}</span><br>
+      <span style="font-family:JetBrains Mono,monospace;font-size:11px;">${spot.lat}, ${spot.lng}</span><br>
+      <em style="font-size:10px;color:#888;">Плъзни за преместване</em></div>`);
+  m.on('dragend',function(e){
+    const p=e.target.getLatLng();spot.lat=+p.lat.toFixed(6);spot.lng=+p.lng.toFixed(6);
+    saveData();updateUI();showToast(`📍 #${spot.id} преместено`,'var(--accent)');
+  });
+  markers[spot.id]=m;
+}
+
+function undoLast(){if(!history.length)return;removeSpot(history.pop());showToast('↩ Премахнато','var(--text-dim)');}
+function removeSpot(id){spots=spots.filter(s=>s.id!==id);if(markers[id]){map.removeLayer(markers[id]);delete markers[id];}updateUI();saveData();}
+function focusSpot(id){const s=spots.find(x=>x.id===id);if(s){map.setView([s.lat,s.lng],18);markers[id].openPopup();}}
+function toggleAddMode(){
+  addMode=!addMode;
+  document.getElementById('modeIndicator').classList.toggle('active',addMode);
+  document.getElementById('map').style.cursor=addMode?'crosshair':'';
+  document.getElementById('addModeBtn').innerHTML=addMode?'✕ Спри':'🖱 Ръчно';
+}
+function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');}
+function showToast(msg,bg){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg||'var(--success)';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
+
+function updateUI(){
+  document.getElementById('totalCount').textContent=spots.length;
+  document.getElementById('undoBtn').style.display=history.length?'flex':'none';
+  const list=document.getElementById('spotList');
+  if(!spots.length){
+    list.innerHTML=`<div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+      <p>Все още няма паркоместа.<br><br>
+      <strong style="color:var(--success);">Зелен бутон ＋</strong> = маркирай GPS позиция<br>
+      <strong style="color:var(--accent);">🖱 Ръчно</strong> = кликни на картата</p></div>`;
+    return;
+  }
+  list.innerHTML=[...spots].reverse().map(s=>`
+    <div class="spot-item" onclick="focusSpot(${s.id})">
+      <div class="spot-info">
+        <div class="spot-id">#${s.id} ${s.method==='gps'?'📡':'🖱'}</div>
+        <div class="spot-coords">${s.lat}, ${s.lng}</div>
+      </div>
+      <button class="spot-delete" onclick="event.stopPropagation();removeSpot(${s.id})" title="Изтрий">×</button>
+    </div>`).join('');
+}
+
+function goToMyLocation(){
+  if(!currentPos){
+    if(!navigator.geolocation){showToast('❌ Няма GPS','var(--danger)');return;}
+    navigator.geolocation.getCurrentPosition(p=>{
+      currentPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
+      updateMyLoc();map.setView([currentPos.lat,currentPos.lng],18);
+    },e=>showToast('❌ Няма GPS','var(--danger)'),{enableHighAccuracy:true});
+    return;
+  }
+  map.setView([currentPos.lat,currentPos.lng],18);
+}
+
+// Exports
+function exportGeoJSON(){
+  const g={type:"FeatureCollection",features:spots.map(s=>({type:"Feature",properties:{id:s.id,method:s.method,time:s.time},geometry:{type:"Point",coordinates:[s.lng,s.lat]}}))};
+  dl('parking-spots.geojson',JSON.stringify(g,null,2),'application/json');
+}
+function exportCSV(){
+  let c="id,latitude,longitude,method,timestamp\n";
+  spots.forEach(s=>{c+=`${s.id},${s.lat},${s.lng},${s.method||''},${s.time||''}\n`;});
+  dl('parking-spots.csv',c,'text/csv');
+}
+function exportKML(){
+  let k=`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n<name>Синя зона Варна</name>\n`;
+  spots.forEach(s=>{k+=`<Placemark><name>#${s.id}</name><Point><coordinates>${s.lng},${s.lat},0</coordinates></Point></Placemark>\n`;});
+  k+=`</Document>\n</kml>`;
+  dl('parking-spots.kml',k,'application/vnd.google-earth.kml+xml');
+}
+function dl(name,content,type){
+  const b=new Blob([content],{type});const u=URL.createObjectURL(b);
+  const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);
+}
+function showImport(){document.getElementById('importOverlay').classList.add('active');}
+function hideImport(){document.getElementById('importOverlay').classList.remove('active');}
+function doImport(){
+  const raw=document.getElementById('importData').value.trim();if(!raw)return;
+  try{const j=JSON.parse(raw);if(j.features)j.features.forEach(f=>{const[lng,lat]=f.geometry.coordinates;const s={id:nextId++,lat:+lat.toFixed(6),lng:+lng.toFixed(6),time:new Date().toISOString(),method:'import'};spots.push(s);addMarker(s);});}
+  catch(e){raw.split('\n').filter(l=>l.trim()).forEach(line=>{if(line.toLowerCase().includes('lat'))return;const p=line.split(',').map(x=>x.trim());if(p.length>=2){const lat=parseFloat(p[0]),lng=parseFloat(p[1]);if(!isNaN(lat)&&!isNaN(lng)){const s={id:nextId++,lat:+lat.toFixed(6),lng:+lng.toFixed(6),time:new Date().toISOString(),method:'import'};spots.push(s);addMarker(s);}}});}
+  updateUI();saveData();hideImport();document.getElementById('importData').value='';
+  if(spots.length){const g=L.featureGroup(Object.values(markers));map.fitBounds(g.getBounds().pad(0.1));}
+}
+function clearAll(){
+  if(!confirm('Сигурен ли си? Всички паркоместа ще бъдат изтрити.'))return;
+  spots.forEach(s=>{if(markers[s.id])map.removeLayer(markers[s.id]);});
+  spots=[];markers={};history=[];updateUI();saveData();
+}
+
+loadData();updateUI();startGPS();
+</script>
+</body>
+</html>
